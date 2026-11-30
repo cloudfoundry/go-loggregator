@@ -63,6 +63,8 @@ jobs:
         with:
           branch: automated/${{ matrix.component }}-update
           commit-message: "chore: update ${{ matrix.component }}"
+          committer: "Cloud Foundry Logging and Metrics Bot <cf-logging-metrics-bot@users.noreply.github.com>"
+          author: "Cloud Foundry Logging and Metrics Bot <cf-logging-metrics-bot@users.noreply.github.com>"
           title: "chore: update ${{ matrix.component }} from ${{ steps.update.outputs.old_value }} to ${{ steps.update.outputs.new_value }}"
           body: |
             Updates ${{ matrix.component }} from `${{ steps.update.outputs.old_value }}` to `${{ steps.update.outputs.new_value }}`.
