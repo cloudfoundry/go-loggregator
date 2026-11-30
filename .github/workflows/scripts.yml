@@ -10,11 +10,36 @@ on:
     - main
     - v[0-9]*
 
+permissions:
+  contents: read
+
 jobs:
+  verify-protobuf-generation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: "go.mod"
+      - name: Install pinned protobuf compiler
+        run: ./scripts/install-protoc.sh
+      - name: Reproduce protobuf Go bindings
+        run: go generate ./rpc/loggregator_v2/doc.go
+      - name: Reject generated drift, including new files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -N --ignore-removal rpc/loggregator_v2
+          git diff --exit-code -- rpc/loggregator_v2
+
   unit-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: "go.mod"
@@ -24,6 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: "go.mod"

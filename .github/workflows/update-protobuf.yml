@@ -1,0 +1,82 @@
+name: update protobuf inputs
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Protobuf dependency to update
+        required: true
+        default: protoc
+        type: choice
+        options:
+          - protoc
+          - loggregator-api
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    # Scheduled updates run only upstream; forks can dispatch manually.
+    if: github.event_name != 'schedule' || github.repository == 'cloudfoundry/go-loggregator'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Schedule both components; manual dispatch selects one.
+        component: ${{ fromJSON(github.event_name == 'schedule' && '["protoc","loggregator-api"]' || format('["{0}"]', inputs.component)) }}
+    concurrency:
+      group: protobuf-automated/${{ matrix.component }}-update
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Look up and validate newer dependency inputs
+        id: update
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: ./scripts/update-protobuf.sh
+      - uses: actions/setup-go@v7
+        if: steps.update.outputs.changed == 'true'
+        with:
+          go-version-file: go.mod
+      - name: Install pinned compiler
+        if: steps.update.outputs.changed == 'true'
+        run: ./scripts/install-protoc.sh
+      - name: Generate protobuf Go bindings
+        if: steps.update.outputs.changed == 'true'
+        run: go generate ./rpc/loggregator_v2/doc.go
+      - name: Unit tests
+        if: steps.update.outputs.changed == 'true'
+        run: ./scripts/subtests/unit-test
+      - name: Lint
+        if: steps.update.outputs.changed == 'true'
+        run: ./scripts/subtests/lint
+      - uses: peter-evans/create-pull-request@98357b18bf14b5342f975ff684046ec3b2a07725 # v8.0.0
+        if: steps.update.outputs.changed == 'true'
+        with:
+          branch: automated/${{ matrix.component }}-update
+          commit-message: "chore: update ${{ matrix.component }}"
+          committer: "Cloud Foundry Logging and Metrics Bot <cf-logging-metrics-bot@users.noreply.github.com>"
+          author: "Cloud Foundry Logging and Metrics Bot <cf-logging-metrics-bot@users.noreply.github.com>"
+          title: "chore: update ${{ matrix.component }} from ${{ steps.update.outputs.old_value }} to ${{ steps.update.outputs.new_value }}"
+          body: |
+            Updates ${{ matrix.component }} from `${{ steps.update.outputs.old_value }}` to `${{ steps.update.outputs.new_value }}`.
+
+            Compare: ${{ steps.update.outputs.compare }}
+
+            ${{ matrix.component == 'protoc' && 'Compiler updated.' || 'Compiler pin and checksum are unchanged.' }}
+            Compiler asset: [${{ steps.update.outputs.protoc_asset }}](https://github.com/protocolbuffers/protobuf/releases/tag/v${{ steps.update.outputs.protoc_version }})
+            SHA-256: `${{ steps.update.outputs.protoc_sha256 }}`
+
+            Merge overlapping protobuf update PRs one at a time, then rerun the remaining component against current main.
+            A repository writer must select **Approve workflows to run** for PR CI created using the default GITHUB_TOKEN.
+          add-paths: |
+            rpc/loggregator_v2/.protobuf-versions
+            rpc/loggregator_v2/*.pb.go

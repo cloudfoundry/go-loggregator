@@ -19,6 +19,15 @@ This repository should be imported as:
 
 `import loggregator "code.cloudfoundry.org/go-loggregator/v10"`
 
+## Protobuf generation
+
+Install the `protoc` version pinned in `rpc/loggregator_v2/.protobuf-versions` on
+`PATH`, then run `go generate ./rpc/loggregator_v2/doc.go`. Target `doc.go` to avoid
+Go scanning obsolete bindings removed during generation.
+
+The generation script checks the compiler version and uses the pinned API commit
+and Go tools from `go.mod`.
+
 ## Examples
 
 To build the examples, `cd` into the directory of the example and run `go build`
